@@ -16,9 +16,14 @@ def _parse_valor(valor_str: str) -> int:
     return int(str(valor_str).replace(".", "").replace(",", "").strip())
 
 
-def get_consolidation_week_range(reference_date=None):
+def get_consolidation_week_range(reference_date=None, force_fechamento=False):
     """
     Regra de Negócio do Ciclo da Guilda:
+    - Se force_fechamento=True:
+        Força a emissão do FECHAMENTO DA SEMANA (segunda a domingo).
+        Se hoje for domingo (final do ciclo), fecha a semana que está terminando hoje.
+        Se hoje for segunda-feira, fecha a semana anterior encerrada ontem.
+        Tipo: 'fechamento'
     - Se hoje for SEGUNDA-FEIRA (weekday == 0):
         Consolida a SEMANA ANTERIOR FECHADA (segunda passada a domingo passado).
         Tipo: 'fechamento'
@@ -29,20 +34,29 @@ def get_consolidation_week_range(reference_date=None):
     ref = reference_date or date.today()
     weekday = ref.weekday()  # Monday = 0, Sunday = 6
 
-    if weekday == 0:  # Segunda-feira: Fechamento da semana anterior
+    if force_fechamento:
+        if weekday == 6:  # Domingo à noite: fecha o ciclo desta semana que termina hoje
+            monday = ref - timedelta(days=6)
+            return monday, ref, "fechamento"
+        else:  # Segunda-feira ou qualquer outro dia forçado: fecha a semana anterior
+            sunday_past = ref - timedelta(days=(weekday + 1) if weekday != 0 else 1)
+            monday_past = sunday_past - timedelta(days=6)
+            return monday_past, sunday_past, "fechamento"
+
+    if weekday == 0:  # Segunda-feira automática: Fechamento da semana anterior
         sunday_past = ref - timedelta(days=1)
         monday_past = sunday_past - timedelta(days=6)
         return monday_past, sunday_past, "fechamento"
-    else:  # Terça a Domingo: Semana corrente em andamento
+    else:  # Terça a Domingo automático: Semana corrente em andamento
         monday_current = ref - timedelta(days=weekday)
         sunday_current = monday_current + timedelta(days=6)
         return monday_current, sunday_current, "em_andamento"
 
 
-def consolidate_weekly(spreadsheet_id=None, credentials_file=None, meta=None, reference_date=None):
+def consolidate_weekly(spreadsheet_id=None, credentials_file=None, meta=None, reference_date=None, force_fechamento=False):
     """
-    Lê g_doacoes e g_membros, aplica a janela correta (semana anterior se for segunda-feira,
-    ou semana atual de terça a domingo), soma por jogador e retorna o dict estruturado.
+    Lê g_doacoes e g_membros, aplica a janela correta (semana anterior se for segunda-feira
+    ou se force_fechamento=True, e semana atual de terça a domingo).
     """
     spreadsheet_id   = spreadsheet_id   or config.SPREADSHEET_ID
     credentials_file = credentials_file or config.CREDENTIALS_FILE
@@ -80,7 +94,7 @@ def consolidate_weekly(spreadsheet_id=None, credentials_file=None, meta=None, re
         doacoes_rows = []
 
     # ── 3. Determina janela da semana e tipo ─────────────────────────────────
-    monday, sunday, tipo_relatorio = get_consolidation_week_range(reference_date)
+    monday, sunday, tipo_relatorio = get_consolidation_week_range(reference_date, force_fechamento)
     print(f"Período de consolidação ({tipo_relatorio}): {monday.strftime('%d/%m/%Y')} a {sunday.strftime('%d/%m/%Y')}")
 
     # ── 4. Filtra e agrega doações do período ────────────────────────────────

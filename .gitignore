@@ -17,6 +17,9 @@ config.py
 chrome_profile/
 whatsapp_profile/
 
+# Backups locais da planilha (gerados antes de cada escrita)
+backups/
+
 # Arquivos de Log e Depuração
 *.log
 scraper.log

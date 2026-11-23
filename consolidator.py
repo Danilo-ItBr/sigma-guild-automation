@@ -75,12 +75,17 @@ def consolidate_weekly(spreadsheet_id=None, credentials_file=None, meta=None, re
         membros_rows = []
 
     nomes_membros = []
+    vistos = set()
     for row in membros_rows:
         if not row or not row[0]:
             continue
         nome = row[0].strip()
         if nome.lower() == "membro":
             continue
+        chave = _norm(nome)
+        if chave in vistos:
+            continue
+        vistos.add(chave)
         nomes_membros.append(nome)
 
     print(f"Membros encontrados na planilha: {len(nomes_membros)}")
@@ -98,7 +103,9 @@ def consolidate_weekly(spreadsheet_id=None, credentials_file=None, meta=None, re
     print(f"Período de consolidação ({tipo_relatorio}): {monday.strftime('%d/%m/%Y')} a {sunday.strftime('%d/%m/%Y')}")
 
     # ── 4. Filtra e agrega doações do período ────────────────────────────────
+    # Agrupa por nome normalizado para não separar "Platão" de "platão".
     totais: dict[str, int] = {}
+    nome_exibicao: dict[str, str] = {}
 
     for row in doacoes_rows:
         if not row or len(row) < 4:
@@ -118,30 +125,50 @@ def consolidate_weekly(spreadsheet_id=None, credentials_file=None, meta=None, re
             continue
 
         valor = _parse_valor(valor_str)
-        totais[jogador] = totais.get(jogador, 0) + valor
+        chave = _norm(jogador)
+        totais[chave] = totais.get(chave, 0) + valor
+        nome_exibicao.setdefault(chave, jogador)
 
     # ── 5. Monta resultado ───────────────────────────────────────────────────
-    resultado_membros   = {}
-    resultado_nao_membros = {}
+    membros_por_chave = {_norm(n): n for n in nomes_membros}
 
+    resultado_membros = {}
     for nome in nomes_membros:
-        total = totais.get(nome, 0)
+        total = totais.get(_norm(nome), 0)
         resultado_membros[nome] = {
             "total":  total,
             "falta":  max(0, meta - total),
-            "status": _classificar(total, meta)
+            "status": _classificar(total, meta),
+            "saiu":   False
         }
 
-    for jogador, total in totais.items():
-        if jogador not in nomes_membros:
-            resultado_nao_membros[jogador] = total
+    # Quem doou no ciclo mas não está mais na guilda continua no fechamento:
+    # a campanha é semanal e a doação foi feita durante ela.
+    # Quem saiu e não doou no ciclo não entra (não aparece em `totais`).
+    resultado_saidas = {}
+    for chave, total in totais.items():
+        if chave in membros_por_chave:
+            continue
+        nome = nome_exibicao.get(chave, chave)
+        resultado_saidas[nome] = {
+            "total":  total,
+            "falta":  max(0, meta - total),
+            "status": _classificar(total, meta),
+            "saiu":   True
+        }
 
     return {
         "semana":         {"inicio": monday, "fim": sunday},
         "tipo_relatorio": tipo_relatorio,
         "membros":        resultado_membros,
-        "nao_membros":    resultado_nao_membros
+        "saidas":         resultado_saidas,
+        "nao_membros":    {n: d["total"] for n, d in resultado_saidas.items()}
     }
+
+
+def _norm(nome: str) -> str:
+    """Chave de comparação de nomes: sem espaços nas pontas e sem diferença de caixa."""
+    return (nome or "").strip().casefold()
 
 
 def _classificar(total: int, meta: int) -> str:

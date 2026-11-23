@@ -7,7 +7,7 @@ def _fmt(valor: int) -> str:
     return f"{valor:,}".replace(",", ".")
 
 
-def build_weekly_message(consolidation_data: dict, meta: int = None) -> str:
+def build_weekly_message(consolidation_data: dict, meta: int = None, aviso: str = None) -> str:
     """
     Constrói a mensagem semanal de doações para envio no WhatsApp.
     Se for segunda-feira ('fechamento'), gera o relatório oficial de encerramento da semana anterior.
@@ -18,6 +18,7 @@ def build_weekly_message(consolidation_data: dict, meta: int = None) -> str:
     semana         = consolidation_data["semana"]
     tipo_relatorio = consolidation_data.get("tipo_relatorio", "em_andamento")
     membros        = consolidation_data["membros"]
+    saidas         = consolidation_data.get("saidas", {}) or {}
     inicio         = semana["inicio"].strftime("%d/%m")
     fim            = semana["fim"].strftime("%d/%m/%Y")
 
@@ -31,6 +32,11 @@ def build_weekly_message(consolidation_data: dict, meta: int = None) -> str:
     zerados.sort(key=lambda x: x[0])
 
     linhas = []
+
+    # ── Aviso de coleta parcial (nunca esconder falha de coleta) ──────────
+    if aviso:
+        linhas.append(f"⚠️ *ATENÇÃO:* {aviso}")
+        linhas.append("")
 
     # ── Cabeçalho Dinâmico ────────────────────────────────────────────────
     if tipo_relatorio == "fechamento":
@@ -71,10 +77,17 @@ def build_weekly_message(consolidation_data: dict, meta: int = None) -> str:
         for nome, dados in ok:
             linhas.append(f"   • {nome} — {_fmt(dados['total'])} 🎉")
 
+    # ── Quem doou no ciclo mas saiu da guilda ─────────────────────────────
+    if saidas:
+        linhas.append(f"\n🚪 *SAÍRAM DA GUILDA NO CICLO ({len(saidas)}):*")
+        linhas.append("   _Doaram durante a campanha; contabilizados abaixo._")
+        for nome, dados in sorted(saidas.items(), key=lambda x: -x[1]["total"]):
+            linhas.append(f"   • {nome} — {_fmt(dados['total'])}")
+
     # ── Rodapé ───────────────────────────────────────────────────────────
-    total_geral = sum(d["total"] for d in membros.values())
-    n_ok        = len(ok)
-    n_total     = len(membros)
+    total_geral = sum(d["total"] for d in membros.values()) + sum(d["total"] for d in saidas.values())
+    n_ok        = len(ok) + sum(1 for d in saidas.values() if d["status"] == "ok")
+    n_total     = len(membros) + len(saidas)
 
     linhas.append("\n" + "─" * 32)
     linhas.append(f"📊 Total arrecadado no ciclo: *{_fmt(total_geral)}*")

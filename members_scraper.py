@@ -12,9 +12,18 @@ async def navigate_to_members(page):
     Se o painel ainda não estiver aberto, abre via Mundo -> Guilda primeiro.
     """
     print("Verificando se o painel da Guilda está aberto...")
+    # Fecha a gaveta de Ajustes, que também usa 'aside.dossie' e já confundiu o robô
+    await page.evaluate('''() => {
+        const f = document.querySelector('button.hud-gaveta-fechar');
+        if (f) f.click();
+    }''')
+    await page.wait_for_timeout(400)
+
     is_dossie_open = await page.evaluate('''() => {
         const aside = document.querySelector("aside.dossie");
-        return aside && aside.offsetParent !== null;
+        if (!aside || aside.offsetParent === null) return false;
+        const txt = aside.innerText || "";
+        return /REGISTRO/i.test(txt) && /MEMBROS/i.test(txt);
     }''')
 
     if not is_dossie_open:
@@ -65,8 +74,15 @@ async def navigate_to_members(page):
             if (btn) { btn.scrollIntoView(); btn.click(); }
         }''')
 
-    await page.wait_for_timeout(2000)
-    print("Aba MEMBROS aberta.")
+    # Confirma que a lista de membros realmente carregou antes de seguir
+    for _ in range(15):
+        await page.wait_for_timeout(1000)
+        linhas = await page.evaluate("() => document.querySelectorAll('div.guilda-linha').length")
+        if linhas > 0:
+            print(f"Aba MEMBROS aberta ({linhas} linhas).")
+            return True
+
+    raise RuntimeError("A aba MEMBROS não carregou nenhuma linha.")
 
 
 async def scrape_all_members(page):

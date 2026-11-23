@@ -1,5 +1,7 @@
 import asyncio
-from datetime import datetime, timedelta
+import json
+import os
+from datetime import datetime, timedelta, date
 import gspread
 from playwright.async_api import async_playwright
 import config
@@ -169,6 +171,303 @@ def save_to_google_sheets(records, target_date_str):
 async def close_guild_modal(page):
     """Fecha a janela da Guilda pressionando Escape para deixar a tela limpa."""
     await page.keyboard.press("Escape")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Coleta robusta do REGISTRO (todas as datas visíveis no log da guilda)
+# ─────────────────────────────────────────────────────────────────────────────
+
+BACKUP_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "backups")
+
+
+async def _guild_panel_state(page):
+    """Lê o estado do painel da guilda sem assumir que o aside aberto é o certo."""
+    return await page.evaluate('''() => {
+        const a = document.querySelector('aside.dossie');
+        if (!a) return { open: false, visible: false, navGuild: false, entries: 0 };
+        const txt = a.innerText || '';
+        return {
+            open: true,
+            visible: a.offsetParent !== null,
+            navGuild: /REGISTRO/i.test(txt) && /MEMBROS/i.test(txt),
+            entries: a.querySelectorAll('i').length
+        };
+    }''')
+
+
+async def ensure_guild_panel(page, timeout_s=20):
+    """
+    Garante que o painel da GUILDA (com o menu lateral) está aberto.
+    Um 'aside.dossie' aberto pode ser a gaveta de Ajustes — por isso valida o menu.
+    """
+    # Fecha a gaveta de ajustes, que já deixou o robô operando no painel errado
+    await page.evaluate('''() => {
+        const f = document.querySelector('button.hud-gaveta-fechar');
+        if (f) f.click();
+    }''')
+    await page.wait_for_timeout(500)
+
+    state = await _guild_panel_state(page)
+    if state["open"] and state["visible"] and state["navGuild"]:
+        return True
+
+    print("1. Abrindo menu 'Mundo'...")
+    mundo = page.locator('button[title*="Mundo"]')
+    if await mundo.count() == 0:
+        raise RuntimeError("Botão 'Mundo' não encontrado na tela do jogo.")
+    await mundo.first.click()
+    await page.wait_for_timeout(1200)
+
+    print("2. Clicando em 'Guilda'...")
+    clicked = await page.evaluate('''() => {
+        const all = Array.from(document.querySelectorAll('*'));
+        const g = all.find(el =>
+            el.innerText && el.innerText.trim().startsWith('Guilda') && el.tagName !== 'SPAN'
+        );
+        if (g) { g.click(); return true; }
+        return false;
+    }''')
+    if not clicked:
+        raise RuntimeError("Item 'Guilda' não encontrado no menu Mundo.")
+
+    for _ in range(max(1, int(timeout_s))):
+        await page.wait_for_timeout(1000)
+        state = await _guild_panel_state(page)
+        if state["open"] and state["visible"] and state["navGuild"]:
+            print("✅ Painel da Guilda aberto.")
+            return True
+
+    raise RuntimeError("O painel da Guilda não abriu dentro do tempo esperado.")
+
+
+async def open_registro_list(page, timeout_s=20):
+    """
+    Abre GUILDA -> REGISTRO -> aba 'tudo' e espera a lista de registros carregar.
+    Levanta erro se a lista não aparecer, em vez de seguir com zero linhas.
+    """
+    await ensure_guild_panel(page, timeout_s)
+
+    print("3. Clicando em REGISTRO...")
+    clicked = await page.evaluate('''() => {
+        const btns = Array.from(document.querySelectorAll('aside.dossie button'));
+        const reg = btns.find(b => b.innerText && b.innerText.trim().toLowerCase() === 'registro');
+        if (reg) { reg.scrollIntoView(); reg.click(); return true; }
+        return false;
+    }''')
+    if not clicked:
+        raise RuntimeError("Botão 'REGISTRO' não encontrado no painel da Guilda.")
+
+    # A aba "tudo" mostra doações de todos os tipos; espera ela existir e clica uma vez
+    for _ in range(max(1, int(timeout_s / 2))):
+        await page.wait_for_timeout(800)
+        found = await page.evaluate('''() => {
+            const btns = Array.from(document.querySelectorAll('aside.dossie button'));
+            const tab = btns.find(b => b.innerText && b.innerText.trim().toLowerCase() === 'tudo');
+            if (!tab) return false;
+            if (!tab.classList.contains('ativo') && !tab.getAttribute('aria-selected')) tab.click();
+            return true;
+        }''')
+        if found:
+            break
+    else:
+        raise RuntimeError("Aba 'tudo' do REGISTRO não apareceu.")
+
+    for _ in range(max(1, int(timeout_s))):
+        await page.wait_for_timeout(1000)
+        entries = await page.evaluate("() => document.querySelectorAll('aside.dossie i').length")
+        if entries > 0:
+            print(f"✅ Lista de registros carregada ({entries} eventos).")
+            return True
+
+    raise RuntimeError("A lista do REGISTRO ficou vazia: a coleta foi abortada sem alterar a planilha.")
+
+
+async def collect_log_donations(page):
+    """
+    Extrai TODAS as doações visíveis no log da guilda (o jogo mantém ~200 eventos,
+    cerca de 15 dias), não apenas ontem/hoje.
+    Retorna lista de dicts: {data: 'dd/mm', hora, jogador, valor}.
+    """
+    records = await page.evaluate(r'''() => {
+        const out = [];
+        for (const i of document.querySelectorAll('aside.dossie i')) {
+            const next = i.nextElementSibling;
+            if (!next || !next.innerText || !next.innerText.includes('doou')) continue;
+
+            const parts = i.innerText.trim().split(',');
+            const d = parts[0] ? parts[0].trim() : '';
+            const h = parts[1] ? parts[1].trim() : '';
+            if (!/^\d{2}\/\d{2}$/.test(d)) continue;
+
+            const bTags = Array.from(next.querySelectorAll('b')).map(b => b.innerText.trim());
+            const player = bTags[0] || '';
+            const valor = bTags[1] || '';
+            if (!player || !valor) continue;
+
+            out.push({ data: d, hora: h, jogador: player, valor: valor });
+        }
+        return out;
+    }''')
+
+    if not records:
+        raise RuntimeError("Nenhuma doação encontrada no REGISTRO: coleta abortada sem alterar a planilha.")
+
+    print(f"✅ {len(records)} doações lidas do log da guilda.")
+    return records
+
+
+def _full_date_from_game(dd_mm, today=None):
+    """Converte 'dd/mm' (sem ano) em 'dd/mm/AAAA', assumindo o ano corrente ou o anterior."""
+    today = today or date.today()
+    try:
+        dia, mes = (int(x) for x in dd_mm.split("/"))
+    except ValueError:
+        return None
+    for ano in (today.year, today.year - 1):
+        try:
+            cand = date(ano, mes, dia)
+        except ValueError:
+            continue
+        if cand <= today:
+            return cand.strftime("%d/%m/%Y")
+    return None
+
+
+def group_donations_by_full_date(records, today=None, skip_oldest=True):
+    """
+    Agrupa as doações por data completa.
+    A data mais antiga do log pode estar cortada pelo limite de ~200 eventos,
+    então por padrão ela é ignorada e as linhas já existentes na planilha são mantidas.
+    """
+    today = today or date.today()
+    by_day = {}
+    for r in records:
+        by_day.setdefault(r["data"], []).append(r)
+
+    # Ordena do mais antigo para o mais recente
+    def _key(dd_mm):
+        d = _full_date_from_game(dd_mm, today)
+        return datetime.strptime(d, "%d/%m/%Y") if d else datetime.min
+
+    dias = sorted(by_day.keys(), key=_key)
+    ignorado = None
+    if skip_oldest and len(dias) > 1:
+        ignorado = dias[0]
+        dias = dias[1:]
+
+    grouped = {}
+    for dd_mm in dias:
+        full = _full_date_from_game(dd_mm, today)
+        if not full:
+            continue
+        grouped[full] = [
+            [full, r["hora"], r["jogador"], r["valor"]]
+            for r in by_day[dd_mm]
+        ]
+
+    if ignorado:
+        print(f"ℹ️ Data mais antiga do log ({ignorado}) ignorada (pode estar truncada pelo limite do jogo).")
+
+    return grouped
+
+
+def _backup_sheet_values(values):
+    """Salva uma cópia local do conteúdo atual da aba antes de qualquer escrita."""
+    os.makedirs(BACKUP_DIR, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    path = os.path.join(BACKUP_DIR, f"g_doacoes_{stamp}.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(values, f, ensure_ascii=False, indent=1)
+    return path
+
+
+def sync_donations_to_sheets(records_by_date, force=False):
+    """
+    Sincroniza as datas coletadas na aba g_doacoes SEM apagar o restante.
+    - Não usa clear(): a planilha nunca fica vazia no meio do processo.
+    - Datas sem registros não são tocadas.
+    - Uma data nunca é substituída por uma leitura menor que a já gravada
+      (proteção contra leitura parcial do log), salvo force=True.
+    - Faz backup local antes de escrever.
+    """
+    if not records_by_date:
+        raise RuntimeError("Nada para sincronizar: a planilha não foi alterada.")
+
+    gc = gspread.service_account(filename=config.CREDENTIALS_FILE)
+    sh = gc.open_by_key(config.SPREADSHEET_ID)
+
+    try:
+        worksheet = sh.worksheet(TARGET_SHEET_NAME)
+    except gspread.exceptions.WorksheetNotFound:
+        worksheet = sh.add_worksheet(title=TARGET_SHEET_NAME, rows="1000", cols="10")
+
+    existing = worksheet.get_all_values()
+    header = ["data", "hora", "jogador", "doou"]
+    if not existing:
+        existing = [header]
+    elif [c.strip() for c in existing[0]] != header:
+        existing.insert(0, header)
+
+    old_rows = [r for r in existing[1:] if r and any(str(c).strip() for c in r)]
+
+    # Proteção: nunca trocar uma data por uma leitura menor que a já gravada
+    existentes_por_data = {}
+    for r in old_rows:
+        existentes_por_data[r[0].strip()] = existentes_por_data.get(r[0].strip(), 0) + 1
+
+    descartadas = {}
+    for dt in list(records_by_date.keys()):
+        atual = existentes_por_data.get(dt, 0)
+        novo = len(records_by_date[dt])
+        if not force and atual > novo:
+            descartadas[dt] = (atual, novo)
+            del records_by_date[dt]
+
+    if descartadas:
+        for dt, (atual, novo) in sorted(descartadas.items()):
+            print(f"⚠️ {dt}: leitura trouxe {novo} registros, menos que os {atual} já gravados. "
+                  f"Data mantida como estava (provável leitura parcial).")
+
+    if not records_by_date:
+        raise RuntimeError(
+            "Todas as datas lidas vieram menores que o já gravado: leitura parcial detectada. "
+            "A planilha não foi alterada."
+        )
+
+    dates_to_update = set(records_by_date.keys())
+    preserved = [r for r in old_rows if r[0].strip() not in dates_to_update]
+
+    new_rows = []
+    for dt, rows in records_by_date.items():
+        if not rows:
+            continue
+        new_rows.extend(rows)
+        print(f"   • {dt}: {len(rows)} doações sincronizadas.")
+
+    final = [header] + preserved + new_rows
+    backup = _backup_sheet_values(existing)
+
+    worksheet.update(final, "A1")
+    if len(existing) > len(final):
+        worksheet.delete_rows(len(final) + 1, len(existing))
+
+    print(f"✅ Planilha '{TARGET_SHEET_NAME}' sincronizada: {len(dates_to_update)} datas, "
+          f"{len(new_rows)} doações (backup em {os.path.basename(backup)}).")
+    return {"datas": len(dates_to_update), "doacoes": len(new_rows), "backup": backup}
+
+
+async def collect_and_sync_donations(page):
+    """
+    Fluxo único usado por main.py, main_hoje.py e fechamento_manual.py:
+    abre o REGISTRO, lê todas as doações do log e sincroniza sem apagar dados.
+    Levanta RuntimeError se a tela não carregar ou nada for encontrado.
+    """
+    await open_registro_list(page)
+    records = await collect_log_donations(page)
+    grouped = group_donations_by_full_date(records)
+    if not grouped:
+        raise RuntimeError("Log lido, mas nenhuma data válida foi encontrada.")
+    return sync_donations_to_sheets(grouped)
 
 async def main():
     game_d1_str, full_date_str = get_target_date_info()

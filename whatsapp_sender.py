@@ -23,8 +23,12 @@ def _ensure_utf8_console():
 WHATSAPP_PROFILE_DIR = os.path.join(os.path.dirname(__file__), "whatsapp_profile")
 
 
-async def send_whatsapp_message(target_group, message_text):
-    """Envia a mensagem para o grupo especificado usando a sessão salva."""
+async def send_whatsapp_message(target_group, message_text, verificar_apenas=False):
+    """Envia a mensagem para o grupo especificado usando a sessão salva.
+
+    verificar_apenas=True abre o WhatsApp, localiza o grupo e confere o cabeçalho
+    da conversa, sem digitar nem enviar nada (usado em teste).
+    """
     print(f"Abrindo WhatsApp para enviar mensagem no grupo: '{target_group}'...")
 
     async with async_playwright() as p:
@@ -81,6 +85,23 @@ async def send_whatsapp_message(target_group, message_text):
 
             await page.wait_for_timeout(3000)
 
+            # 3. Confere em qual conversa realmente caiu antes de digitar
+            def _norm(texto):
+                return re.sub(r"[^\w]", "", texto or "").casefold()
+
+            cabecalho = await page.evaluate("""() => {
+                const h = document.querySelector('#main header');
+                return h ? (h.innerText || '').split('\\n')[0] : '';
+            }""")
+            if _norm(cabecalho) != _norm(target_group):
+                print(f"❌ A conversa aberta é '{cabecalho}', não '{target_group}'. "
+                      f"Mensagem NÃO enviada.")
+                return False
+
+            if verificar_apenas:
+                print(f"✅ Grupo correto localizado: '{cabecalho}' (nada foi enviado).")
+                return True
+
             # 4. Localiza a caixa de mensagem do chat ativo
             # O campo de texto do chat fica no footer ou fora de #side
             print("Localizando caixa de mensagem do chat...")
@@ -122,5 +143,5 @@ if __name__ == "__main__":
     _ensure_utf8_console()
     test_msg = (f"\U0001F916 *Teste de Integra\u00e7\u00e3o do Rob\u00f4 Sigma Guilda*\n"
                 f"Conex\u00e3o com o WhatsApp realizada com sucesso no grupo "
-                f"{{config.WHATSAPP_GROUP_NAME}}!")
+                f"{config.WHATSAPP_GROUP_NAME}!")
     asyncio.run(send_whatsapp_message(config.WHATSAPP_GROUP_NAME, test_msg))

@@ -104,7 +104,7 @@ def build_weekly_message(consolidation_data: dict, meta: int = None, aviso: str 
     else:
         linhas.append("\n📌 _Ciclo finalizado. Um novo ciclo semanal já está valendo!_")
 
-    linhas.append("\n🤖 _Robô Sigma — Guilda Red Moon II_")
+    linhas.append("\n🤖 _Robô Sigma — Guilda Red Moon I_")
 
     return "\n".join(linhas)
 

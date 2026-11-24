@@ -19,4 +19,4 @@ TARGET_PLAYER = "SeuNomeDeJogador"
 META_SEMANAL = 4000000
 
 # Nome do grupo/subgrupo do WhatsApp de destino onde o relatório será enviado
-WHATSAPP_GROUP_NAME = "Check-In G2 📆"
+WHATSAPP_GROUP_NAME = "Check-In G1 📆"

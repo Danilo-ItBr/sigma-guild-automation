@@ -1,8 +1,16 @@
 import asyncio
+import io
 import os
 import re
+import sys
 from playwright.async_api import async_playwright
 import config
+
+# Saída UTF-8 no Windows: o nome do grupo tem emoji e o console usa cp1252
+if sys.stdout and hasattr(sys.stdout, "buffer"):
+    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+if sys.stderr and hasattr(sys.stderr, "buffer"):
+    sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
 
 WHATSAPP_PROFILE_DIR = os.path.join(os.path.dirname(__file__), "whatsapp_profile")
 
@@ -12,9 +20,11 @@ async def send_whatsapp_message(target_group, message_text):
     print(f"Abrindo WhatsApp para enviar mensagem no grupo: '{target_group}'...")
 
     async with async_playwright() as p:
+        # headless=False é obrigatório: no modo oculto o Chrome atual não consegue
+        # ler os cookies criptografados do perfil e o WhatsApp abre na tela de QR.
         browser = await p.chromium.launch_persistent_context(
             user_data_dir=WHATSAPP_PROFILE_DIR,
-            headless=True,
+            headless=False,
             channel="chrome",
             args=["--no-sandbox", "--disable-notifications"]
         )
@@ -101,5 +111,5 @@ async def send_whatsapp_message(target_group, message_text):
 
 
 if __name__ == "__main__":
-    test_msg = "🤖 *Teste de Integração do Robô Sigma Guilda*\nConexão com o WhatsApp realizada com sucesso no grupo Check-In G2 📆!"
+    test_msg = "🤖 *Teste de Integração do Robô Sigma Guilda*\nConexão com o WhatsApp realizada com sucesso no grupo Check-In G1 📆!"
     asyncio.run(send_whatsapp_message(config.WHATSAPP_GROUP_NAME, test_msg))

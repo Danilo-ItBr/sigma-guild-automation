@@ -126,8 +126,33 @@ async def send_whatsapp_message(target_group, message_text, verificar_apenas=Fal
 
             # 6. Envia a mensagem pressionando Enter
             await page.keyboard.press("Enter")
-            await page.wait_for_timeout(4000)
-            print(f"✅ Mensagem enviada com sucesso no grupo '{target_group}'!")
+            await page.wait_for_timeout(5000)
+
+            # 7. Lê o estado real da mensagem (Enviada / Entregue / Lida).
+            # "Enviada" com um traço significa que os aparelhos não receberam:
+            # normalmente a sessão do WhatsApp Web está dessincronizada do celular.
+            status = await page.evaluate("""() => {
+                const saidas = [...document.querySelectorAll('#main span[data-icon="tail-out"]')];
+                if (!saidas.length) return null;
+                let bloco = saidas[saidas.length - 1];
+                for (let i = 0; i < 8 && bloco; i++, bloco = bloco.parentElement) {
+                    if (bloco.getAttribute('role') === 'row') break;
+                }
+                const pai = bloco || document.body;
+                const rot = [...pai.querySelectorAll('[aria-label]')]
+                    .map(e => e.getAttribute('aria-label')).filter(Boolean);
+                const achado = rot.find(x => /Enviad|Entreg|Lida/i.test(x));
+                return achado ? achado.trim() : null;
+            }""")
+            if status and "enviad" in status.casefold():
+                print(f"⚠️ Mensagem postada no grupo '{target_group}', mas o estado é "
+                      f"'{status}': nenhum aparelho confirmou o recebimento. "
+                      f"Provável sessão do WhatsApp Web dessincronizada — saia do "
+                      f"dispositivo no celular e escaneie o QR de novo.")
+            elif status:
+                print(f"✅ Mensagem enviada no grupo '{target_group}' — estado: {status}.")
+            else:
+                print(f"✅ Mensagem postada no grupo '{target_group}' (estado não legível).")
             return True
 
         except Exception as e:

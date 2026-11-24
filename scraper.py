@@ -299,6 +299,10 @@ async def collect_log_donations(page):
     Extrai TODAS as doações visíveis no log da guilda (o jogo mantém ~200 eventos,
     cerca de 15 dias), não apenas ontem/hoje.
     Retorna lista de dicts: {data: 'dd/mm', hora, jogador, valor}.
+
+    IMPORTANTE: cada linha do log vale uma doação. O jogo repete entradas
+    idênticas (mesmo jogador, mesma hora, mesmo valor) quando o jogador doou
+    várias vezes, e isso é dado real — NÃO deduplicar nem agrupar linhas iguais.
     """
     records = await page.evaluate(r'''() => {
         const out = [];

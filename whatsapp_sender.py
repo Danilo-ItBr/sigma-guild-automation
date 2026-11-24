@@ -6,11 +6,19 @@ import sys
 from playwright.async_api import async_playwright
 import config
 
-# Saída UTF-8 no Windows: o nome do grupo tem emoji e o console usa cp1252
-if sys.stdout and hasattr(sys.stdout, "buffer"):
-    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-if sys.stderr and hasattr(sys.stderr, "buffer"):
-    sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
+def _ensure_utf8_console():
+    """
+    Saída UTF-8 no Windows: o nome do grupo tem emoji e o console usa cp1252.
+    Só embrulha a saída se ela ainda não estiver em UTF-8 — embrulhar de novo
+    fecha o buffer original e derruba quem importou este módulo.
+    """
+    for stream_name in ("stdout", "stderr"):
+        stream = getattr(sys, stream_name, None)
+        if not stream or not hasattr(stream, "buffer"):
+            continue
+        if (getattr(stream, "encoding", "") or "").lower() == "utf-8":
+            continue
+        setattr(sys, stream_name, io.TextIOWrapper(stream.buffer, encoding="utf-8", errors="replace"))
 
 WHATSAPP_PROFILE_DIR = os.path.join(os.path.dirname(__file__), "whatsapp_profile")
 
@@ -111,5 +119,6 @@ async def send_whatsapp_message(target_group, message_text):
 
 
 if __name__ == "__main__":
+    _ensure_utf8_console()
     test_msg = "🤖 *Teste de Integração do Robô Sigma Guilda*\nConexão com o WhatsApp realizada com sucesso no grupo Check-In G1 📆!"
     asyncio.run(send_whatsapp_message(config.WHATSAPP_GROUP_NAME, test_msg))

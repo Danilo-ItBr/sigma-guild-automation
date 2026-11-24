@@ -9,7 +9,7 @@ import gspread
 from playwright.async_api import async_playwright
 import config
 
-TARGET_SHEET_NAME = "g_doacoes"
+TARGET_SHEET_NAME = config.SHEET_DOACOES
 
 # Intervalo desejado: de 05/11/2026 até 13/11/2026
 START_DATE = date(2026, 11, 5)

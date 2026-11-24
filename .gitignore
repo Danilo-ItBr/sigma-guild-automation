@@ -8,13 +8,13 @@ __pycache__/
 
 # CREDENCIAIS E DADOS SENSÍVEIS (NUNCA SUBIR)
 credentials.json
-config.py
 *.pem
 *.key
 *.token
 
 # Perfis de Navegador Isolados (Contêm sessões, senhas, tokens do jogo e WhatsApp)
 chrome_profile/
+chrome_profile_*/
 whatsapp_profile/
 
 # Backups locais da planilha (gerados antes de cada escrita)
@@ -33,3 +33,7 @@ debug_*.png
 .vscode/
 Thumbs.db
 Desktop.ini
+
+# Perfis de conta (contém IDs de planilha)
+perfis/*.json
+!perfis/*.example.json

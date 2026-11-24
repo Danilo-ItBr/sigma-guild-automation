@@ -3,7 +3,7 @@ import gspread
 from playwright.async_api import async_playwright
 import config
 
-TARGET_SHEET_MEMBROS = "g_membros"
+TARGET_SHEET_MEMBROS = config.SHEET_MEMBROS
 
 
 async def navigate_to_members(page):

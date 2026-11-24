@@ -6,7 +6,7 @@ import gspread
 from playwright.async_api import async_playwright
 import config
 
-TARGET_SHEET_NAME = "g_doacoes"
+TARGET_SHEET_NAME = config.SHEET_DOACOES
 
 def get_target_date_info():
     """Calcula a data D-1 (ontem)."""
@@ -22,16 +22,28 @@ def get_target_date_info():
     return game_date_str, full_date_str
 
 async def find_player_page(browser):
-    """Encontra a aba correspondente ao Sigma Project."""
+    """
+    Encontra a aba do Sigma Project.
+    Prefere a aba do jogador da conta ativa (config.TARGET_PLAYER); se não achar,
+    cai para a primeira aba do jogo. Isso evita ler a guilda da outra conta.
+    """
+    candidatas = []
     for context in browser.contexts:
         for page in context.pages:
             try:
                 title = await page.title()
                 if "sigma" in title.lower() or "sigma" in page.url.lower():
-                    return page
+                    candidatas.append((title, page))
             except Exception:
                 continue
-    return None
+
+    alvo = (config.TARGET_PLAYER or "").casefold()
+    if alvo:
+        for title, page in candidatas:
+            if alvo in title.casefold():
+                return page
+
+    return candidatas[0][1] if candidatas else None
 
 async def navigate_to_treasury(page):
     """Navega pelos menus: Mundo -> Guilda -> REGISTRO -> tesouro."""
@@ -375,7 +387,7 @@ def _backup_sheet_values(values):
     """Salva uma cópia local do conteúdo atual da aba antes de qualquer escrita."""
     os.makedirs(BACKUP_DIR, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    path = os.path.join(BACKUP_DIR, f"g_doacoes_{stamp}.json")
+    path = os.path.join(BACKUP_DIR, f"{config.SHEET_DOACOES}_{stamp}.json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump(values, f, ensure_ascii=False, indent=1)
     return path
@@ -389,7 +401,23 @@ def sync_donations_to_sheets(records_by_date, force=False):
     - Uma data nunca é substituída por uma leitura menor que a já gravada
       (proteção contra leitura parcial do log), salvo force=True.
     - Faz backup local antes de escrever.
+    - Ignora datas anteriores a config.DATA_MINIMA, quando definida no perfil.
     """
+    if config.DATA_MINIMA:
+        ignoradas = []
+        for dt in list(records_by_date.keys()):
+            try:
+                quando = datetime.strptime(dt, "%d/%m/%Y").date()
+            except ValueError:
+                continue
+            if quando < config.DATA_MINIMA:
+                ignoradas.append(dt)
+                del records_by_date[dt]
+        if ignoradas:
+            print(f"   • {len(ignoradas)} data(s) anteriores a "
+                  f"{config.DATA_MINIMA.strftime('%d/%m/%Y')} ignorada(s): "
+                  f"{', '.join(sorted(ignoradas))}")
+
     if not records_by_date:
         raise RuntimeError("Nada para sincronizar: a planilha não foi alterada.")
 
@@ -472,7 +500,7 @@ async def collect_and_sync_donations(page):
 async def main():
     game_d1_str, full_date_str = get_target_date_info()
     print("=" * 60)
-    print(f"Iniciando Coleta Sigma Project - LordCrypto")
+    print(f"Iniciando Coleta Sigma Project - {config.CONTA_NOME}")
     print(f"Data Alvo D-1: {game_d1_str} ({full_date_str}) | Destino: Aba '{TARGET_SHEET_NAME}'")
     print("=" * 60)
 

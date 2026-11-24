@@ -1,0 +1,12 @@
+{
+  "conta": "SeuNomeDeJogador",
+  "guilda": "Nome da Guilda",
+  "guilda_tag": "TAG",
+  "jogador": "SeuNomeDeJogador",
+  "grupo_whatsapp": "Check-In G? ??",
+  "planilha_id": "SEU_SPREADSHEET_ID_AQUI",
+  "sufixo_abas": "_sufixo",
+  "porta_cdp": 9224,
+  "perfil_chrome": "chrome_profile_sufixo",
+  "meta_semanal": 4000000
+}

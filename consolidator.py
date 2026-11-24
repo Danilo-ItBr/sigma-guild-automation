@@ -2,8 +2,8 @@ from datetime import datetime, timedelta, date
 import gspread
 import config
 
-SHEET_DOACOES  = "g_doacoes"
-SHEET_MEMBROS  = "g_membros"
+SHEET_DOACOES  = config.SHEET_DOACOES
+SHEET_MEMBROS  = config.SHEET_MEMBROS
 
 
 def _parse_valor(valor_str: str) -> int:

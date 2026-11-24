@@ -34,7 +34,7 @@ from scraper import (
     collect_and_sync_donations,
 )
 
-TARGET_SHEET_NAME = "g_doacoes"
+TARGET_SHEET_NAME = config.SHEET_DOACOES
 
 
 def _banner(titulo: str):
@@ -176,12 +176,12 @@ async def main():
             try:
                 members = await scrape_and_save_members(page)
                 if members:
-                    print(f"✅ {len(members)} membros atualizados em 'g_membros'.")
+                    print(f"✅ {len(members)} membros atualizados em '{config.SHEET_MEMBROS}'.")
                 else:
-                    print("⚠️ Lista de membros não foi lida; 'g_membros' foi mantida como estava.")
+                    print(f"⚠️ Lista de membros não foi lida; '{config.SHEET_MEMBROS}' foi mantida como estava.")
             except Exception as e:
                 print(f"⚠️ Falha ao coletar membros: {e}")
-                print("   'g_membros' mantida como estava; seguindo para as doações.")
+                print(f"   '{config.SHEET_MEMBROS}' mantida como estava; seguindo para as doações.")
 
             _banner("Passo 3/7 — Coletando doações do Tesouro")
             resumo = await collect_and_sync_donations(page)
@@ -205,6 +205,10 @@ async def main():
     _banner("Passo 5/7 — Consolidando o FECHAMENTO SEMANAL")
     try:
         consolidation = consolidate_weekly(force_fechamento=True)
+        if not consolidation["membros"]:
+            print("Nenhum membro na planilha desta conta; coleta provavelmente falhou. "
+                  "Mensagem não enviada.")
+            return
         semana = consolidation["semana"]
         n_ok   = sum(1 for d in consolidation["membros"].values() if d["status"] == "ok")
         n_tot  = len(consolidation["membros"])

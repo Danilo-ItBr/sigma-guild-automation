@@ -120,5 +120,7 @@ async def send_whatsapp_message(target_group, message_text):
 
 if __name__ == "__main__":
     _ensure_utf8_console()
-    test_msg = "🤖 *Teste de Integração do Robô Sigma Guilda*\nConexão com o WhatsApp realizada com sucesso no grupo Check-In G1 📆!"
+    test_msg = (f"\U0001F916 *Teste de Integra\u00e7\u00e3o do Rob\u00f4 Sigma Guilda*\n"
+                f"Conex\u00e3o com o WhatsApp realizada com sucesso no grupo "
+                f"{{config.WHATSAPP_GROUP_NAME}}!")
     asyncio.run(send_whatsapp_message(config.WHATSAPP_GROUP_NAME, test_msg))

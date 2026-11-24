@@ -1,22 +1,22 @@
 """
-config.example.py — Exemplo de arquivo de configuração do Robô Sigma Guilda.
-Renomeie este arquivo para `config.py` e preencha com suas configurações reais.
+config.example.py - Exemplo de configuração do Robô Sigma Guilda.
+
+O robô lê a conta ativa de `perfis/<conta>.json`, escolhida pela variável de
+ambiente SIGMA_CONTA (padrão: lordcrypto). Copie `perfis/exemplo.example.json`
+para `perfis/sua_conta.json` e preencha.
+
+Campos do perfil:
+  conta          - nome do jogador dono da conta
+  guilda         - nome da guilda que aparece no rodapé do relatório
+  guilda_tag     - tag da guilda no jogo (informativo)
+  jogador        - usado para achar a aba certa do jogo
+  grupo_whatsapp - grupo de destino do relatório
+  planilha_id    - ID da planilha no Google Sheets
+  sufixo_abas    - "" para as abas g_doacoes/g_membros, "_rm2" para as sufixadas
+  porta_cdp      - porta de depuração do Chrome daquela conta (única por conta)
+  perfil_chrome  - pasta do perfil do Chrome daquela conta (única por conta)
+  meta_semanal   - meta de doação por membro
 """
 
-# ID ou URL da sua Planilha no Google Sheets (encontrado na URL da planilha)
-SPREADSHEET_ID = "SEU_SPREADSHEET_ID_AQUI"
-
-# Nome do arquivo de credenciais da Service Account do Google Cloud
 CREDENTIALS_FILE = "credentials.json"
-
-# Porta de depuração remota do Chrome (CDP)
-CDP_URL = "http://localhost:9222"
-
-# Nome do jogador para identificar a aba/perfil no jogo
-TARGET_PLAYER = "SeuNomeDeJogador"
-
-# Meta semanal de doação por membro da guilda (em moedas do jogo)
-META_SEMANAL = 4000000
-
-# Nome do grupo/subgrupo do WhatsApp de destino onde o relatório será enviado
-WHATSAPP_GROUP_NAME = "Check-In G1 📆"
+GAME_URL = "https://poke.sigmaproject.online/play"

@@ -103,20 +103,22 @@ async def send_whatsapp_message(target_group, message_text, verificar_apenas=Fal
                 return True
 
             # 4. Localiza a caixa de mensagem do chat ativo
-            # O campo de texto do chat fica no footer ou fora de #side
             print("Localizando caixa de mensagem do chat...")
             msg_box = page.locator(
-                'footer div[contenteditable="true"], div[data-tab="10"], div[data-tab="6"], #main div[contenteditable="true"]'
+                '#main footer div[contenteditable="true"], footer div[contenteditable="true"], div[data-tab="10"], div[data-tab="6"]'
             ).last
-
-            await msg_box.click()
+            await msg_box.wait_for(state="visible", timeout=10000)
+            await msg_box.click(force=True)
             await page.wait_for_timeout(500)
+
+            # Contagem prévia de mensagens enviadas para conferência
+            qtd_antes = await page.locator('#main div.message-out').count()
 
             # 5. Digita a mensagem com quebras de linha (Shift+Enter)
             lines = message_text.split("\n")
             for i, line in enumerate(lines):
                 if line:
-                    await page.keyboard.type(line, delay=10)
+                    await page.keyboard.type(line, delay=5)
                 if i < len(lines) - 1:
                     await page.keyboard.down("Shift")
                     await page.keyboard.press("Enter")
@@ -124,9 +126,30 @@ async def send_whatsapp_message(target_group, message_text, verificar_apenas=Fal
 
             await page.wait_for_timeout(1000)
 
-            # 6. Envia a mensagem pressionando Enter
-            await page.keyboard.press("Enter")
-            await page.wait_for_timeout(5000)
+            # 6. Envia a mensagem (tenta botão de enviar do WhatsApp ou Enter)
+            send_btn = page.locator('#main footer button[aria-label*="Enviar"], #main footer span[data-icon="send"]').last
+            if await send_btn.count() > 0:
+                print("Clicando no botão Enviar do WhatsApp...")
+                await send_btn.click()
+            else:
+                print("Pressionando Enter para enviar...")
+                await page.keyboard.press("Enter")
+
+            # Aguarda a mensagem de fato aparecer como enviada (.message-out)
+            enviou_com_sucesso = False
+            for tentativa in range(5):
+                await page.wait_for_timeout(1500)
+                qtd_depois = await page.locator('#main div.message-out').count()
+                if qtd_depois > qtd_antes:
+                    enviou_com_sucesso = True
+                    break
+                # Se ainda não subiu, tenta dar Enter novamente na caixa
+                print(f"Tentando reenviar Enter (tentativa {tentativa + 1}/5)...")
+                await page.keyboard.press("Enter")
+
+            if not enviou_com_sucesso:
+                print(f"❌ Atenção: A mensagem não apareceu no chat do grupo '{target_group}'.")
+                return False
 
             # 7. Lê o estado real da mensagem (Enviada / Entregue / Lida).
             # "Enviada" com um traço significa que os aparelhos não receberam:

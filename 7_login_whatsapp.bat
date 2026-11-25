@@ -1,5 +1,5 @@
 @echo off
-title WhatsApp Login - Robô Sigma
+title WhatsApp Login - Robo Sigma
 cd /d "%~dp0"
 echo ============================================================
 echo Abrindo WhatsApp Web...

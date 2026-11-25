@@ -61,19 +61,20 @@ def _banner(titulo: str):
 
 
 def launch_game_if_closed():
-    """Inicia o jogo via Abrir_Sigma_Robo.bat caso o Chrome não esteja aberto."""
+    """Inicia o jogo via abrir_game.py caso o Chrome não esteja aberto."""
     base_dir = os.path.dirname(os.path.abspath(__file__))
-    bat_path = os.path.join(base_dir, "Abrir_Sigma_Robo.bat")
-    print(f"🚀 O jogo estava fechado. Disparando inicialização automática: {bat_path}")
+    python_exe = os.path.join(base_dir, ".venv", "Scripts", "python.exe")
+    script_path = os.path.join(base_dir, "abrir_game.py")
+    print(f"🚀 O jogo estava fechado. Disparando inicialização automática para a conta '{config.CONTA}'...")
     try:
         subprocess.Popen(
-            ["cmd.exe", "/c", bat_path, config.CONTA],
+            [python_exe, script_path, config.CONTA],
             cwd=base_dir,
             creationflags=subprocess.CREATE_NEW_CONSOLE
         )
         return True
     except Exception as e:
-        print(f"❌ Erro ao disparar o Abrir_Sigma_Robo.bat: {e}")
+        print(f"❌ Erro ao disparar o abrir_game.py: {e}")
         return False
 
 

@@ -102,6 +102,15 @@ def build_weekly_message(consolidation_data: dict, meta: int = None, aviso: str 
         elif dias_restantes == 1:
             linhas.append("\n⏰ *Atenção: falta 1 dia para encerrar a semana!*")
     else:
+        progresso = consolidation_data.get("progresso_niveis") or []
+        if progresso:
+            linhas.append("")
+            linhas.append(f"📈 *PROGRESSÃO DE NÍVEL NA SEMANA ({len(progresso)} membros):*")
+            for p in progresso:
+                por_dia_str = f"{p['por_dia']:.1f}".replace(".", ",")
+                linhas.append(
+                    f"   • {p['nome']} — Nv {p['inicio']} → {p['fim']} (+{p['delta']} | ~{por_dia_str}/dia)"
+                )
         linhas.append("\n📌 _Ciclo finalizado. Um novo ciclo semanal já está valendo!_")
 
     linhas.append(f"\n\U0001F916 _Rob\u00f4 Sigma - {config.GUILD_NAME}_")

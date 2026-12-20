@@ -1,9 +1,9 @@
 @echo off
-title Executar Fechamento Semanal - Manual G2 (Red Moon II)
+title Executar Fechamento Semanal - Manual G3 (Red Moon III)
 cd /d "%~dp0"
 echo ============================================================
 echo   EXECUTANDO FECHAMENTO SEMANAL DA GUILDA - GUILDA 2
-echo   Conta: LordSkull (Red Moon II)
+echo   Conta: LordSkull (Red Moon III)
 echo   Fechamento Semanal Oficial de Doacoes
 echo ============================================================
 echo.

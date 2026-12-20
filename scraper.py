@@ -55,9 +55,9 @@ async def navigate_to_treasury(page):
     
     if not is_dossie_open:
         print("1. Abrindo menu 'Mundo'...")
-        mundo_btn = page.locator('button[title*="Mundo"]')
+        mundo_btn = page.locator('button:has-text("MUNDO"), button[title*="Mundo" i], button.hud-grupo-botao:has-text("Mundo")')
         if await mundo_btn.count() > 0:
-            await mundo_btn.click()
+            await mundo_btn.first.click()
             await page.wait_for_timeout(1000)
             
             print("2. Clicando em 'Guilda'...")
@@ -181,8 +181,13 @@ def save_to_google_sheets(records, target_date_str):
         print(f"Sucesso! {len(records)} novas linhas anexadas à aba '{TARGET_SHEET_NAME}'.")
 
 async def close_guild_modal(page):
-    """Fecha a janela da Guilda pressionando Escape para deixar a tela limpa."""
-    await page.keyboard.press("Escape")
+    """Fecha o modal de Registro e o painel da Guilda para deixar a tela limpa."""
+    for _ in range(3):
+        await page.keyboard.press("Escape")
+        await page.wait_for_timeout(400)
+        state = await _guild_panel_state(page)
+        if not state["open"]:
+            break
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -193,16 +198,16 @@ BACKUP_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "backups")
 
 
 async def _guild_panel_state(page):
-    """Lê o estado do painel da guilda sem assumir que o aside aberto é o certo."""
+    """Lê o estado do painel da guilda na nova UI."""
     return await page.evaluate('''() => {
-        const a = document.querySelector('aside.dossie');
-        if (!a) return { open: false, visible: false, navGuild: false, entries: 0 };
-        const txt = a.innerText || '';
+        const btns = Array.from(document.querySelectorAll('button'));
+        const hasMembros = btns.some(b => b.offsetParent !== null && b.innerText && b.innerText.trim() === 'MEMBROS');
+        const dlg = document.querySelector('div.cla-dlg[aria-label="Registro da guilda"]');
         return {
-            open: true,
-            visible: a.offsetParent !== null,
-            navGuild: /REGISTRO/i.test(txt) && /MEMBROS/i.test(txt),
-            entries: a.querySelectorAll('i').length
+            open: hasMembros,
+            visible: hasMembros,
+            navGuild: hasMembros,
+            entries: dlg ? dlg.querySelectorAll('div.cla-lin.cla-glog').length : 0
         };
     }''')
 
@@ -224,7 +229,7 @@ async def ensure_guild_panel(page, timeout_s=20):
         return True
 
     print("1. Abrindo menu 'Mundo'...")
-    mundo = page.locator('button[title*="Mundo"]')
+    mundo = page.locator('button:has-text("MUNDO"), button[title*="Mundo" i], button.hud-grupo-botao:has-text("Mundo")')
     if await mundo.count() == 0:
         raise RuntimeError("Botão 'Mundo' não encontrado na tela do jogo.")
     await mundo.first.click()
@@ -254,39 +259,38 @@ async def ensure_guild_panel(page, timeout_s=20):
 
 async def open_registro_list(page, timeout_s=20):
     """
-    Abre GUILDA -> REGISTRO -> aba 'tudo' e espera a lista de registros carregar.
+    Abre GUILDA -> VER TUDO (Registro da guilda) -> aba 'Tesouro' e espera carregar.
     Levanta erro se a lista não aparecer, em vez de seguir com zero linhas.
     """
     await ensure_guild_panel(page, timeout_s)
 
-    print("3. Clicando em REGISTRO...")
-    clicked = await page.evaluate('''() => {
-        const btns = Array.from(document.querySelectorAll('aside.dossie button'));
-        const reg = btns.find(b => b.innerText && b.innerText.trim().toLowerCase() === 'registro');
-        if (reg) { reg.scrollIntoView(); reg.click(); return true; }
-        return false;
-    }''')
-    if not clicked:
-        raise RuntimeError("Botão 'REGISTRO' não encontrado no painel da Guilda.")
+    dlg = page.locator('div.cla-dlg[aria-label="Registro da guilda"]')
+    if await dlg.count() == 0:
+        # Garante que estamos na aba GUILDA (onde fica o botão VER TUDO)
+        guilda_tab = page.locator('button:has-text("GUILDA")').first
+        if await guilda_tab.count() > 0:
+            await guilda_tab.click()
+            await page.wait_for_timeout(800)
 
-    # A aba "tudo" mostra doações de todos os tipos; espera ela existir e clica uma vez
-    for _ in range(max(1, int(timeout_s / 2))):
-        await page.wait_for_timeout(800)
-        found = await page.evaluate('''() => {
-            const btns = Array.from(document.querySelectorAll('aside.dossie button'));
-            const tab = btns.find(b => b.innerText && b.innerText.trim().toLowerCase() === 'tudo');
-            if (!tab) return false;
-            if (!tab.classList.contains('ativo') && !tab.getAttribute('aria-selected')) tab.click();
-            return true;
-        }''')
-        if found:
-            break
-    else:
-        raise RuntimeError("Aba 'tudo' do REGISTRO não apareceu.")
+        print("3. Clicando em 'VER TUDO >' no REGISTRO...")
+        ver_tudo = page.locator('button:has-text("VER TUDO")').first
+        if await ver_tudo.count() == 0:
+            raise RuntimeError("Botão 'VER TUDO' não encontrado no painel da Guilda.")
+        await ver_tudo.click()
+        await page.wait_for_timeout(1200)
+
+    if await dlg.count() == 0:
+        raise RuntimeError("Modal 'Registro da guilda' não abriu.")
+
+    print("4. Clicando na aba 'Tesouro'...")
+    tesouro_tab = dlg.locator('button:has-text("Tesouro"), [role="tab"]:has-text("Tesouro")').first
+    if await tesouro_tab.count() == 0:
+        raise RuntimeError("Aba 'Tesouro' não encontrada em 'Registro da guilda'.")
+    await tesouro_tab.click()
 
     for _ in range(max(1, int(timeout_s))):
         await page.wait_for_timeout(1000)
-        entries = await page.evaluate("() => document.querySelectorAll('aside.dossie i').length")
+        entries = await dlg.evaluate("el => el.querySelectorAll('div.cla-lin.cla-glog').length")
         if entries > 0:
             print(f"✅ Lista de registros carregada ({entries} eventos).")
             return True
@@ -306,7 +310,7 @@ async def collect_log_donations(page):
     """
     records = await page.evaluate(r'''() => {
         const out = [];
-        for (const i of document.querySelectorAll('aside.dossie i')) {
+        for (const i of document.querySelectorAll('div.cla-dlg[aria-label="Registro da guilda"] div.cla-lin.cla-glog i')) {
             const next = i.nextElementSibling;
             if (!next || !next.innerText || !next.innerText.includes('doou')) continue;
 

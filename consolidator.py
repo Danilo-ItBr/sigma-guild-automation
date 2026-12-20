@@ -157,13 +157,80 @@ def consolidate_weekly(spreadsheet_id=None, credentials_file=None, meta=None, re
             "saiu":   True
         }
 
+    progresso_niveis = _processar_progresso_niveis(membros_rows, monday, sunday, tipo_relatorio)
+
     return {
-        "semana":         {"inicio": monday, "fim": sunday},
-        "tipo_relatorio": tipo_relatorio,
-        "membros":        resultado_membros,
-        "saidas":         resultado_saidas,
-        "nao_membros":    {n: d["total"] for n, d in resultado_saidas.items()}
+        "semana":           {"inicio": monday, "fim": sunday},
+        "tipo_relatorio":   tipo_relatorio,
+        "membros":          resultado_membros,
+        "saidas":           resultado_saidas,
+        "nao_membros":      {n: d["total"] for n, d in resultado_saidas.items()},
+        "progresso_niveis": progresso_niveis,
     }
+
+
+def _parse_nivel(val) -> int:
+    """Extrai o número inteiro do nível (ex: 'Nv 308' ou '308' -> 308)."""
+    import re as _re
+    m = _re.search(r"\d+", str(val or ""))
+    return int(m.group(0)) if m else 0
+
+
+def _processar_progresso_niveis(membros_rows, monday, sunday, tipo_relatorio):
+    """
+    Salva snapshot de níveis no início do ciclo semanal e, no fechamento,
+    calcula a progressão (nível inicial -> atual) de cada membro que evoluiu.
+    """
+    import json as _json
+    import os as _os
+
+    backup_dir = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "backups")
+    _os.makedirs(backup_dir, exist_ok=True)
+
+    atuais = {}
+    for row in membros_rows:
+        nome = str(row.get("Membro", "")).strip()
+        lvl = _parse_nivel(row.get("Nível", ""))
+        if nome and lvl > 0:
+            atuais[nome] = lvl
+
+    snap_atual = _os.path.join(backup_dir, f"niveis_{config.CONTA}_{monday.strftime('%Y-%m-%d')}.json")
+
+    if tipo_relatorio == "em_andamento":
+        if atuais and not _os.path.exists(snap_atual):
+            with open(snap_atual, "w", encoding="utf-8") as f:
+                _json.dump(atuais, f, ensure_ascii=False, indent=2)
+        return []
+
+    # No fechamento: garante a base da nova semana que já começou (segunda seguinte)
+    nova_segunda = sunday + timedelta(days=1)
+    snap_nova = _os.path.join(backup_dir, f"niveis_{config.CONTA}_{nova_segunda.strftime('%Y-%m-%d')}.json")
+    if atuais and not _os.path.exists(snap_nova):
+        with open(snap_nova, "w", encoding="utf-8") as f:
+            _json.dump(atuais, f, ensure_ascii=False, indent=2)
+
+    if not _os.path.exists(snap_atual):
+        return []
+
+    with open(snap_atual, "r", encoding="utf-8") as f:
+        iniciais = _json.load(f)
+
+    iniciais_norm = {_norm(k): v for k, v in iniciais.items()}
+    progresso = []
+    for nome, lvl_fim in atuais.items():
+        lvl_ini = iniciais_norm.get(_norm(nome))
+        if lvl_ini and lvl_fim > lvl_ini:
+            delta = lvl_fim - lvl_ini
+            progresso.append({
+                "nome": nome,
+                "inicio": lvl_ini,
+                "fim": lvl_fim,
+                "delta": delta,
+                "por_dia": round(delta / 7.0, 1),
+            })
+
+    progresso.sort(key=lambda x: (-x["delta"], x["nome"].casefold()))
+    return progresso
 
 
 def _norm(nome: str) -> str:

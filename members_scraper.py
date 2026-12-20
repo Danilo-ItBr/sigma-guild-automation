@@ -19,24 +19,23 @@ async def navigate_to_members(page):
     }''')
     await page.wait_for_timeout(400)
 
-    is_dossie_open = await page.evaluate('''() => {
-        const aside = document.querySelector("aside.dossie");
-        if (!aside || aside.offsetParent === null) return false;
-        const txt = aside.innerText || "";
-        return /REGISTRO/i.test(txt) && /MEMBROS/i.test(txt);
+    is_guild_open = await page.evaluate('''() => {
+        const btns = Array.from(document.querySelectorAll('button'));
+        return btns.some(b => b.offsetParent !== null && b.innerText && b.innerText.trim() === 'MEMBROS');
     }''')
 
-    if not is_dossie_open:
+    if not is_guild_open:
         print("1. Abrindo menu 'Mundo'...")
-        mundo_btn = page.locator('button[title*="Mundo"]')
+        mundo_btn = page.locator('button.hud-grupo-botao:has-text("MUNDO"), button:has-text("MUNDO")')
         if await mundo_btn.count() > 0:
-            await mundo_btn.click()
+            await mundo_btn.first.click()
             await page.wait_for_timeout(1000)
 
             print("2. Clicando em 'Guilda'...")
             await page.evaluate('''() => {
                 const all = Array.from(document.querySelectorAll('*'));
                 const g = all.find(el =>
+                    el.offsetParent !== null &&
                     el.innerText &&
                     el.innerText.trim().startsWith('Guilda') &&
                     el.tagName !== 'SPAN'
@@ -45,44 +44,18 @@ async def navigate_to_members(page):
             }''')
             await page.wait_for_timeout(2000)
 
-    # Clica no botão MEMBROS no menu lateral esquerdo da Guilda
-    print("3. Clicando em 'MEMBROS' no menu lateral...")
-    clicked = await page.evaluate('''() => {
-        // Tenta encontrar o botão de membros na nav lateral da guilda
-        const buttons = Array.from(document.querySelectorAll(
-            'aside.dossie nav button, aside.dossie button, div.guilda-nav button, nav.guilda-nav button'
-        ));
-        const btn = buttons.find(b =>
-            b.innerText && b.innerText.toLowerCase().includes('membros')
-        );
-        if (btn) {
-            btn.scrollIntoView();
-            btn.click();
-            return true;
-        }
-        return false;
-    }''')
+    print("3. Clicando em 'MEMBROS'...")
+    await page.locator('button:has-text("MEMBROS")').first.click()
 
-    if not clicked:
-        # Fallback: procura qualquer elemento com texto "membros" visível
-        print("   Fallback: procurando elemento 'membros' em toda a tela...")
-        await page.evaluate('''() => {
-            const all = Array.from(document.querySelectorAll('button, a, div[role="button"]'));
-            const btn = all.find(el =>
-                el.innerText && el.innerText.trim().toLowerCase() === 'membros'
-            );
-            if (btn) { btn.scrollIntoView(); btn.click(); }
-        }''')
-
-    # Confirma que a lista de membros realmente carregou antes de seguir
+    # Confirma que os cards de membros (button.cla-lin.cla-gm) carregaram
     for _ in range(15):
         await page.wait_for_timeout(1000)
-        linhas = await page.evaluate("() => document.querySelectorAll('div.guilda-linha').length")
+        linhas = await page.evaluate("() => document.querySelectorAll('button.cla-lin.cla-gm').length")
         if linhas > 0:
-            print(f"Aba MEMBROS aberta ({linhas} linhas).")
+            print(f"Aba MEMBROS aberta ({linhas} membros).")
             return True
 
-    raise RuntimeError("A aba MEMBROS não carregou nenhuma linha.")
+    raise RuntimeError("A aba MEMBROS não carregou nenhum membro.")
 
 
 async def scrape_all_members(page):
@@ -93,132 +66,26 @@ async def scrape_all_members(page):
     """
     print("Iniciando extração dos membros...")
 
-    # Scroll para o container de membros para garantir carregamento de todos
-    await page.evaluate('''() => {
-        const lista = document.querySelector(
-            'div.guilda-lista, div.guilda-corpo div.guilda-bloco, div.guilda-elenco'
-        );
-        if (lista) {
-            lista.scrollTop = 0;
-        }
-    }''')
-    await page.wait_for_timeout(1000)
-
-    # Função de extração via JS — percorre todas as linhas de membros
+    # Nova UI: cada membro é um card button.cla-lin.cla-gm com Nome / Nível / XP semana
     members = await page.evaluate(r'''() => {
+        const cards = Array.from(document.querySelectorAll('button.cla-lin.cla-gm'));
         const result = [];
-
-        // Encontra o container da lista de membros
-        const lista = document.querySelector(
-            'div.guilda-lista, div.guilda-bloco.guilda-elenco div.guilda-lista, div.guilda-elenco'
-        );
-        if (!lista) {
-            // Fallback: tenta encontrar via todas as linhas com classe guilda-linha
-            const linhas = Array.from(document.querySelectorAll('div.guilda-linha'));
-            for (let i = 0; i < linhas.length; i++) {
-                const r = linhas[i];
-                // Pula cabeçalho
-                const btn = r.querySelector('button.guilda-nome-perfil, b');
-                if (!btn) continue;
-
-                let name = btn.innerText.trim().split('\n')[0].trim();
-                if (!name || name.toLowerCase() === 'membro') continue;
-
-                // Coleta spans/textos da linha para cargo, nivel, etc.
-                const spans = Array.from(r.querySelectorAll('span, b')).map(el => el.innerText.trim());
-                const cargo_el = r.querySelector('[class*="cargo"], [class*="rank"], span.guilda-cargo');
-                const cargo = cargo_el ? cargo_el.innerText.trim() : '';
-
-                result.push({ nome: name, cargo: cargo });
-            }
-            return result;
-        }
-
-        const linhas = Array.from(lista.querySelectorAll('div.guilda-linha'));
-
-        for (let i = 0; i < linhas.length; i++) {
-            const r = linhas[i];
-
-            // Encontra o nome do membro
-            const nameEl = r.querySelector('button.guilda-nome-perfil') || r.querySelector('b');
-            if (!nameEl) continue;
-
-            // Limpa nome: remove "· você", newlines extras, etc.
-            let nome = nameEl.innerText.trim().split('\n')[0].trim();
-            if (!nome || nome.toLowerCase() === 'membro') continue;
-
-            // Cargo (Líder, Oficial, Membro)
-            const cargoEl = r.querySelector(
-                'span[class*="cargo"], div[class*="cargo"], button[class*="cargo"], span.badge, span[class*="rank"]'
-            );
-            let cargo = cargoEl ? cargoEl.innerText.trim() : '';
-
-            // Se não achou cargo, tenta pelo texto de outros elementos
-            if (!cargo) {
-                const allText = Array.from(r.querySelectorAll('span, button')).map(el => el.innerText.trim());
-                const cargos = ['Líder', 'Oficial', 'Membro'];
-                cargo = allText.find(t => cargos.includes(t)) || '';
-            }
-
-            // Coleta todos os textos numéricos da linha (nível, hoje, esta_semana)
-            // A ordem esperada das colunas: Membro | Cargo | Nível | Hoje | Esta semana | Visto
-            const allTexts = Array.from(r.querySelectorAll('div, span, td'))
-                .map(el => el.innerText.trim())
-                .filter(t => t && t !== nome && t !== cargo && !t.includes(nome));
-
-            // Tenta extrair valores numéricos diretamente da linha em sequência
-            const rawTexts = r.innerText.split('\n').map(s => s.trim()).filter(Boolean);
-
+        for (const card of cards) {
+            const lines = (card.innerText || '').split('\n').map(s => s.trim()).filter(Boolean);
+            if (!lines.length) continue;
             result.push({
-                nome: nome,
-                cargo: cargo,
-                raw: rawTexts
+                nome: lines[0],
+                cargo: 'Membro',
+                nivel: lines[1] || '',
+                hoje: '',
+                esta_semana: lines[2] || '',
+                visto: ''
             });
         }
         return result;
     }''')
-
-    if not members:
-        print("⚠️ Aviso: Nenhum membro encontrado. Tentando abordagem alternativa...")
-        members = await _fallback_scrape_members(page)
-
-    # Pós-processamento: estrutura os dados corretamente
-    structured = []
-    for m in members:
-        raw = m.get('raw', [])
-        nome = m.get('nome', '').strip()
-        cargo = m.get('cargo', '').strip()
-
-        # Extrai valores numéricos da raw data
-        nums = []
-        for txt in raw:
-            # Pula textos que são nome, cargo ou "você"
-            if txt in [nome, cargo, '· você', 'você']:
-                continue
-            # Verifica se é número
-            clean = txt.replace('.', '').replace(',', '')
-            if clean.isdigit():
-                nums.append(txt)
-            elif txt in ['min', 'h', 'd', 's'] or any(c.isdigit() for c in txt):
-                nums.append(txt)
-
-        nivel = nums[0] if len(nums) > 0 else ''
-        hoje = nums[1] if len(nums) > 1 else ''
-        esta_semana = nums[2] if len(nums) > 2 else ''
-        visto = nums[3] if len(nums) > 3 else ''
-
-        structured.append({
-            'nome': nome,
-            'cargo': cargo,
-            'nivel': nivel,
-            'hoje': hoje,
-            'esta_semana': esta_semana,
-            'visto': visto
-        })
-
-    print(f"Total de membros extraídos: {len(structured)}")
-    return structured
-
+    print(f"Total de membros extraídos: {len(members)}")
+    return members
 
 async def _fallback_scrape_members(page):
     """Extração alternativa usando JS mais simples."""

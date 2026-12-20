@@ -112,7 +112,8 @@ async def send_whatsapp_message(target_group, message_text, verificar_apenas=Fal
             await page.wait_for_timeout(500)
 
             # Contagem prévia de mensagens enviadas para conferência
-            qtd_antes = await page.locator('#main div.message-out').count()
+            # (WhatsApp Web não usa mais a classe .message-out; usa data-id/tail-out)
+            qtd_antes = await page.locator('#main div[data-id]').count()
 
             # 5. Digita a mensagem com quebras de linha (Shift+Enter)
             lines = message_text.split("\n")
@@ -135,11 +136,11 @@ async def send_whatsapp_message(target_group, message_text, verificar_apenas=Fal
                 print("Pressionando Enter para enviar...")
                 await page.keyboard.press("Enter")
 
-            # Aguarda a mensagem de fato aparecer como enviada (.message-out)
+            # Aguarda a mensagem de fato aparecer no chat (novo div[data-id])
             enviou_com_sucesso = False
             for tentativa in range(5):
                 await page.wait_for_timeout(1500)
-                qtd_depois = await page.locator('#main div.message-out').count()
+                qtd_depois = await page.locator('#main div[data-id]').count()
                 if qtd_depois > qtd_antes:
                     enviou_com_sucesso = True
                     break

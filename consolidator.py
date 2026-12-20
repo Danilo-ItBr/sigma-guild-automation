@@ -189,9 +189,13 @@ def _processar_progresso_niveis(membros_rows, monday, sunday, tipo_relatorio):
 
     atuais = {}
     for row in membros_rows:
-        nome = str(row.get("Membro", "")).strip()
-        lvl = _parse_nivel(row.get("Nível", ""))
-        if nome and lvl > 0:
+        if not row or len(row) < 3:
+            continue
+        nome = str(row[0]).strip()
+        if not nome or nome.casefold() == "membro":
+            continue
+        lvl = _parse_nivel(row[2])
+        if lvl > 0:
             atuais[nome] = lvl
 
     snap_atual = _os.path.join(backup_dir, f"niveis_{config.CONTA}_{monday.strftime('%Y-%m-%d')}.json")

@@ -201,7 +201,10 @@ async def _guild_panel_state(page):
     """Lê o estado do painel da guilda na nova UI."""
     return await page.evaluate('''() => {
         const btns = Array.from(document.querySelectorAll('button'));
-        const hasMembros = btns.some(b => b.offsetParent !== null && b.innerText && b.innerText.trim() === 'MEMBROS');
+        const hasMembros = btns.some(b =>
+            b.offsetParent !== null && b.innerText &&
+            /^(MEMBROS|GUILDA)$/i.test(b.innerText.trim())
+        );
         const dlg = document.querySelector('div.cla-dlg[aria-label="Registro da guilda"]');
         return {
             open: hasMembros,
@@ -239,6 +242,7 @@ async def ensure_guild_panel(page, timeout_s=20):
     clicked = await page.evaluate('''() => {
         const all = Array.from(document.querySelectorAll('*'));
         const g = all.find(el =>
+            el.offsetParent !== null &&
             el.innerText && el.innerText.trim().startsWith('Guilda') && el.tagName !== 'SPAN'
         );
         if (g) { g.click(); return true; }

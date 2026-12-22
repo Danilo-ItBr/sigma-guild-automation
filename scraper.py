@@ -54,7 +54,8 @@ async def navigate_to_treasury(page):
     }''')
     
     if not is_dossie_open:
-        print("1. Abrindo menu 'Mundo'...")
+        await close_blocking_popups(page)
+    print("1. Abrindo menu 'Mundo'...")
         mundo_btn = page.locator('button:has-text("MUNDO"), button[title*="Mundo" i], button.hud-grupo-botao:has-text("Mundo")')
         if await mundo_btn.count() > 0:
             await mundo_btn.first.click()
@@ -215,6 +216,28 @@ async def _guild_panel_state(page):
     }''')
 
 
+async def close_blocking_popups(page):
+    """Fecha anúncios/modais (anuncio-fundo, rw-fundo) que bloqueiam cliques na HUD."""
+    for _ in range(4):
+        btns = page.locator(
+            'button.anuncio-fechar, div.anuncio-fundo button:has-text("Fechar"), '
+            'div.rw-fundo button:has-text("Fechar"), div.rw-fundo button:has-text("×"), '
+            '[role="dialog"][aria-modal="true"] button:has-text("Fechar")'
+        )
+        clicked = False
+        for idx in range(await btns.count()):
+            b = btns.nth(idx)
+            try:
+                if await b.is_visible():
+                    await b.click(timeout=1500)
+                    clicked = True
+                    await page.wait_for_timeout(300)
+            except Exception:
+                pass
+        if not clicked:
+            break
+
+
 async def ensure_guild_panel(page, timeout_s=20):
     """
     Garante que o painel da GUILDA (com o menu lateral) está aberto.
@@ -231,6 +254,7 @@ async def ensure_guild_panel(page, timeout_s=20):
     if state["open"] and state["visible"] and state["navGuild"]:
         return True
 
+    await close_blocking_popups(page)
     print("1. Abrindo menu 'Mundo'...")
     mundo = page.locator('button:has-text("MUNDO"), button[title*="Mundo" i], button.hud-grupo-botao:has-text("Mundo")')
     if await mundo.count() == 0:

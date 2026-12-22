@@ -25,6 +25,8 @@ async def navigate_to_members(page):
     }''')
 
     if not is_guild_open:
+        from scraper import close_blocking_popups
+        await close_blocking_popups(page)
         print("1. Abrindo menu 'Mundo'...")
         mundo_btn = page.locator('button.hud-grupo-botao:has-text("MUNDO"), button:has-text("MUNDO")')
         if await mundo_btn.count() > 0:

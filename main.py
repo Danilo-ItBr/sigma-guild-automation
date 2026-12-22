@@ -108,43 +108,50 @@ async def wake_up_game_from_sleep(page):
 
 async def dismiss_initial_popups(page):
     """
-    Fecha modais, avisos de novidades, ofertas e propagandas que aparecem no jogo.
-    Pressiona Escape repetidamente e tenta clicar em botões de fechar.
+    Aguarda a tela de carregamento (main.carregando-tela) sumir e fecha
+    modais/avisos/ofertas (div.anuncio-fundo, div.rw-fundo) antes da coleta.
     """
-    print("🧹 Verificando e fechando propagandas/pop-ups...")
-    await page.wait_for_timeout(3000)
+    print("🧹 Aguardando carregamento e fechando propagandas/pop-ups...")
+    try:
+        loading = page.locator("main.carregando-tela")
+        if await loading.count() > 0:
+            await loading.first.wait_for(state="hidden", timeout=30000)
+    except Exception:
+        pass
 
-    # 1. Pressiona Escape para fechar pop-ups nativos do jogo
-    for _ in range(3):
+    await page.wait_for_timeout(1500)
+
+    for _ in range(5):
         await page.keyboard.press("Escape")
-        await page.wait_for_timeout(600)
-
-    # 2. Varredura por botões típicos de fechar/entendi/x
-    await page.evaluate('''() => {
-        const closeSelectors = [
-            'button[class*="fechar"]',
-            'div[class*="fechar"]',
-            'button[aria-label*="close" i]',
-            'button[aria-label*="fechar" i]',
-            'button.close',
-            'span.close',
-            'button:has-text("Fechar")',
-            'button:has-text("Entendi")',
-            'button:has-text("OK")'
-        ];
-        for (const sel of closeSelectors) {
-            try {
-                const elements = document.querySelectorAll(sel);
-                for (const el of elements) {
+        await page.wait_for_timeout(400)
+        has_overlay = await page.evaluate('''() => {
+            const closeSelectors = [
+                'div.anuncio-fundo button',
+                'div.rw-fundo button',
+                'button[class*="fechar"]',
+                'div[class*="fechar"]',
+                'button[aria-label*="close" i]',
+                'button[aria-label*="fechar" i]',
+                'button.close',
+                'span.close'
+            ];
+            for (const sel of closeSelectors) {
+                for (const el of document.querySelectorAll(sel)) {
                     if (el.offsetParent !== null) {
-                        el.click();
+                        const txt = (el.innerText || '').trim().toLowerCase();
+                        if (!txt || /^(fechar|entendi|ok|x|×)$/i.test(txt) || el.closest('.anuncio-fundo, .rw-fundo')) {
+                            try { el.click(); } catch (e) {}
+                        }
                     }
                 }
-            } catch (err) {}
-        }
-    }''')
-    await page.wait_for_timeout(1000)
-    await page.keyboard.press("Escape")
+            }
+            const overlays = document.querySelectorAll('main.carregando-tela, div.anuncio-fundo, div.rw-fundo');
+            return Array.from(overlays).some(el => el.offsetParent !== null);
+        }''')
+        if not has_overlay:
+            break
+        await page.wait_for_timeout(600)
+
     print("✅ Tela do jogo limpa e pronta para o robô.")
 
 

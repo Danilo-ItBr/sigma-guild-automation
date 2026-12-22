@@ -121,15 +121,16 @@ async def dismiss_initial_popups(page):
 
     await page.wait_for_timeout(1500)
 
-    for _ in range(5):
+    for _ in range(10):
         await page.keyboard.press("Escape")
         await page.wait_for_timeout(400)
 
-        # Clica via Playwright em qualquer botão visível de Fechar / Entendi / OK / ×
+        # Clica via Playwright em qualquer botão visível de Fechar / X / Entendi / OK
         close_btns = page.locator(
-            'button:has-text("Fechar"), button:has-text("Entendi"), '
-            'button:has-text("OK"), button[aria-label*="fechar" i], '
-            'button[aria-label*="close" i], div.anuncio-fundo button, div.rw-fundo button'
+            'button:has-text("Fechar"), button:has-text("×"), button:has-text("X"), '
+            'button:has-text("Entendi"), button:has-text("OK"), '
+            'button[aria-label*="fechar" i], button[aria-label*="close" i], '
+            'div.anuncio-fundo button, div.rw-fundo button'
         )
         count = await close_btns.count()
         for idx in range(count):

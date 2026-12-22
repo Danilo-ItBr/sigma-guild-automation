@@ -55,7 +55,7 @@ async def navigate_to_treasury(page):
     
     if not is_dossie_open:
         await close_blocking_popups(page)
-    print("1. Abrindo menu 'Mundo'...")
+        print("1. Abrindo menu 'Mundo'...")
         mundo_btn = page.locator('button:has-text("MUNDO"), button[title*="Mundo" i], button.hud-grupo-botao:has-text("Mundo")')
         if await mundo_btn.count() > 0:
             await mundo_btn.first.click()

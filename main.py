@@ -124,28 +124,27 @@ async def dismiss_initial_popups(page):
     for _ in range(5):
         await page.keyboard.press("Escape")
         await page.wait_for_timeout(400)
+
+        # Clica via Playwright em qualquer botão visível de Fechar / Entendi / OK / ×
+        close_btns = page.locator(
+            'button:has-text("Fechar"), button:has-text("Entendi"), '
+            'button:has-text("OK"), button[aria-label*="fechar" i], '
+            'button[aria-label*="close" i], div.anuncio-fundo button, div.rw-fundo button'
+        )
+        count = await close_btns.count()
+        for idx in range(count):
+            btn = close_btns.nth(idx)
+            try:
+                if await btn.is_visible():
+                    await btn.click(timeout=1500)
+                    await page.wait_for_timeout(300)
+            except Exception:
+                pass
+
         has_overlay = await page.evaluate('''() => {
-            const closeSelectors = [
-                'div.anuncio-fundo button',
-                'div.rw-fundo button',
-                'button[class*="fechar"]',
-                'div[class*="fechar"]',
-                'button[aria-label*="close" i]',
-                'button[aria-label*="fechar" i]',
-                'button.close',
-                'span.close'
-            ];
-            for (const sel of closeSelectors) {
-                for (const el of document.querySelectorAll(sel)) {
-                    if (el.offsetParent !== null) {
-                        const txt = (el.innerText || '').trim().toLowerCase();
-                        if (!txt || /^(fechar|entendi|ok|x|×)$/i.test(txt) || el.closest('.anuncio-fundo, .rw-fundo')) {
-                            try { el.click(); } catch (e) {}
-                        }
-                    }
-                }
-            }
-            const overlays = document.querySelectorAll('main.carregando-tela, div.anuncio-fundo, div.rw-fundo');
+            const overlays = document.querySelectorAll(
+                'main.carregando-tela, div.anuncio-fundo, div.rw-fundo, [role="dialog"][aria-modal="true"]'
+            );
             return Array.from(overlays).some(el => el.offsetParent !== null);
         }''')
         if not has_overlay:
